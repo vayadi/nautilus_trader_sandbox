@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import heston_hull_white as hhw  # noqa: E402
 from heston_hull_white import CurveData, HHWParams, price_strip  # noqa: E402
 
 ASOF = "2026-11-30"
@@ -82,17 +83,54 @@ def test_fd_grid_refinement_moves_towards_heston():
     assert abs(fine - ref) < abs(coarse - ref), (coarse, fine, ref)
 
 
+HAS_EXT = hhw._ext() is not None
+needs_ext = pytest.mark.skipif(not HAS_EXT, reason="QuantLib HHW MC add-on not built (bash ql_ext/build_hhw_mc_ext.sh)")
+MC_ENGINES = ["mc_np", pytest.param("mc", marks=needs_ext)]
+
+
+@pytest.mark.parametrize("engine", MC_ENGINES)
 @pytest.mark.parametrize("curve_fn", [flat, sloped])
 @pytest.mark.parametrize("rho_sr", [0.0, 0.5, -0.5])
-def test_mc_equals_heston(rho_sr, curve_fn):
-    """MC within 4 standard errors (+ 1 cent for the full-truncation time-discretisation bias)."""
+def test_mc_equals_heston(rho_sr, curve_fn, engine):
+    """MC within 4 standard errors (+ 1 cent for time-discretisation bias). mc = QuantLib paths, mc_np = numpy."""
     p, c = HHWParams(sigma_r=0.0, rho_sr=rho_sr), curve_fn()
     ref = heston_ref(p, c, 1.0)
-    got = prices(p, c, 1.0, "mc", workers=2, opts=dict(paths=200_000, steps_per_year=365, seed=7,
-                                                         antithetic=True, cv=True))
+    got = prices(p, c, 1.0, engine, workers=2, opts=dict(paths=200_000, seed=7, antithetic=True, cv=True))
     for k in ref:
         se = got[k]["se"]
         assert abs(got[k]["price"] - ref[k]["price"]) < 4 * se + 1e-2, (k, got[k]["price"], ref[k]["price"], se)
+
+
+@needs_ext
+@pytest.mark.parametrize("curve_fn", [flat, sloped])
+def test_ql_mc_matches_exact_hhw(curve_fn):
+    """Real stochastic rates (sigma_r = 2%), rho_sr = 0: QuantLib MC vs the exact AnalyticHestonHullWhiteEngine."""
+    p, c = HHWParams(sigma_r=0.02, rho_sr=0.0), curve_fn()
+    ref = prices(p, c, 2.0, "hhw")
+    got = prices(p, c, 2.0, "mc", workers=2, opts=dict(paths=200_000, seed=3))
+    for k in ref:
+        assert abs(got[k]["price"] - ref[k]["price"]) < 4 * got[k]["se"] + 1e-2, (k, got[k], ref[k])
+
+
+@needs_ext
+def test_ql_mc_matches_fd_with_correlation():
+    p, c = HHWParams(rho_sr=0.4), sloped()
+    ref = prices(p, c, 1.0, "fd", workers=3)
+    got = prices(p, c, 1.0, "mc", workers=2, opts=dict(paths=200_000, seed=5))
+    for k in ref:   # FD grid error ~0.01 on top of MC noise
+        assert abs(got[k]["price"] - ref[k]["price"]) < 4 * got[k]["se"] + 2e-2, (k, got[k], ref[k])
+
+
+@needs_ext
+def test_ql_mc_sobol_and_packaged_engine():
+    p, c = HHWParams(sigma_r=0.01, rho_sr=0.0), flat()
+    legs = [(90.0, "C"), (110.0, "P")]
+    ref = prices(p, c, 1.0, "hhw", legs)
+    sob = prices(p, c, 1.0, "mc", legs, workers=2, opts=dict(paths=65_536, rng="sobol"))
+    eng = prices(p, c, 1.0, "mc_engine", legs, workers=2, opts=dict(paths=20_000, seed=9))
+    for k in ref:
+        assert abs(sob[k]["price"] - ref[k]["price"]) < 3e-2, (k, sob[k], ref[k])
+        assert abs(eng[k]["price"] - ref[k]["price"]) < 4 * eng[k]["se"] + 1e-2, (k, eng[k], ref[k])
 
 
 def test_fd_negative_rho_sr_equals_heston():

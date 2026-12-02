@@ -1,0 +1,29 @@
+{
+  "_comment": "Double Heston + G2++ (5 factors) config for double_heston_g2.py --config. CLI flags override.",
+  "model": {
+    "s0": 100.0,
+    "q": 0.0,
+    "v10": 0.02, "kappa1": 5.0, "theta1": 0.02, "sigma1": 0.6, "rho1": -0.6,
+    "v20": 0.02, "kappa2": 0.5, "theta2": 0.02, "sigma2": 0.2, "rho2": -0.7,
+    "a": 0.05, "sigma_x": 0.01,
+    "b": 0.3, "sigma_y": 0.008,
+    "rho_xy": -0.5, "rho_sx": 0.3, "rho_sy": 0.1
+  },
+  "run": {
+    "engine": "fd,mc,dheston",
+    "cp": "call",
+    "exercise": "european",
+    "T": 1.0,
+    "strikes": [80, 90, 100, 110, 120],
+    "rate": 0.04,
+    "workers": 6,
+    "paths": 200000,
+    "steps_per_year": 365,
+    "seed": 42,
+    "antithetic": true,
+    "cv": true,
+    "fd_grid": [40, 60, 12, 12, 8, 8],
+    "fd_scheme": "hundsdorfer",
+    "plot": false
+  }
+}
