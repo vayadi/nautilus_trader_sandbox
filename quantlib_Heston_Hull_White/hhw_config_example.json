@@ -1,0 +1,31 @@
+{
+  "_comment": "Model params and run settings for heston_hull_white.py --config. Any CLI flag overrides these.",
+  "model": {
+    "s0": 100.0,
+    "q": 0.0,
+    "v0": 0.04,
+    "kappa": 1.5,
+    "theta": 0.04,
+    "sigma": 0.5,
+    "rho": -0.7,
+    "a": 0.05,
+    "sigma_r": 0.01,
+    "rho_sr": 0.3
+  },
+  "run": {
+    "engine": "h1hw,fd,mc",
+    "cp": "both",
+    "exercise": "european",
+    "T": 1.0,
+    "strikes": [80, 90, 100, 110, 120],
+    "rate": 0.04,
+    "workers": 4,
+    "paths": 200000,
+    "steps_per_year": 365,
+    "seed": 42,
+    "antithetic": true,
+    "cv": true,
+    "fd_grid": [50, 100, 40, 20],
+    "plot": false
+  }
+}
